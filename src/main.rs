@@ -13,7 +13,11 @@ use crate::proto::REPLICA_ALPN;
 use crate::store::HeimStore;
 
 #[derive(Debug, Parser)]
-#[command(name = "heim", version, about = "Always-on encrypted home node for Atlify apps")]
+#[command(
+    name = "heim",
+    version,
+    about = "Always-on encrypted home node for Atlify apps"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Command,
@@ -68,11 +72,8 @@ async fn main() -> Result<()> {
             let key_path = data_dir.join("node.key");
             let db_path = data_dir.join("heim.sqlite");
             let secret = atlify_net::load_or_create_secret_key(&key_path)?;
-            let relay_mode = atlify_net::resolve_relay_mode(
-                local_only,
-                None,
-                option_env!("ATLIFY_RELAY_TOKEN"),
-            );
+            let relay_mode =
+                atlify_net::resolve_relay_mode(local_only, None, option_env!("ATLIFY_RELAY_TOKEN"));
             let store = Arc::new(Mutex::new(HeimStore::open(
                 &db_path,
                 quota_mb.saturating_mul(1024 * 1024),

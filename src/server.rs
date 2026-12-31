@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use atlify_identity::now_epoch_ms;
-use iroh::endpoint::Connection;
-use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 use iroh::Endpoint;
 #[cfg(test)]
 use iroh::EndpointAddr;
+use iroh::endpoint::Connection;
+use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 
 use crate::proto::{MAX_FRAME_BYTES, REPLICA_ALPN, ReplicaRequest, ReplicaResponse};
 use crate::store::HeimStore;
@@ -175,12 +175,14 @@ mod tests {
         )
         .await
         .unwrap();
-        let client_ep = atlify_net::bind_endpoint(SecretKey::generate(), RelayMode::Disabled, vec![])
-            .await
-            .unwrap();
-        let rogue_ep = atlify_net::bind_endpoint(SecretKey::generate(), RelayMode::Disabled, vec![])
-            .await
-            .unwrap();
+        let client_ep =
+            atlify_net::bind_endpoint(SecretKey::generate(), RelayMode::Disabled, vec![])
+                .await
+                .unwrap();
+        let rogue_ep =
+            atlify_net::bind_endpoint(SecretKey::generate(), RelayMode::Disabled, vec![])
+                .await
+                .unwrap();
 
         store
             .lock()
@@ -226,12 +228,7 @@ mod tests {
         );
 
         // Unauthorized peer is rejected
-        let rogue_res = send_rpc(
-            &rogue_ep,
-            addr,
-            &ReplicaRequest::HasBlob { hash },
-        )
-        .await;
+        let rogue_res = send_rpc(&rogue_ep, addr, &ReplicaRequest::HasBlob { hash }).await;
         assert!(rogue_res.is_err());
 
         router.shutdown().await.unwrap();

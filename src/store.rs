@@ -70,7 +70,12 @@ impl HeimStore {
         Ok(Self { conn, quota_bytes })
     }
 
-    pub fn allow_peer(&self, endpoint_id: &str, label: &str, now_ms: u64) -> Result<(), StoreError> {
+    pub fn allow_peer(
+        &self,
+        endpoint_id: &str,
+        label: &str,
+        now_ms: u64,
+    ) -> Result<(), StoreError> {
         self.conn.execute(
             "INSERT INTO authorized_peers (endpoint_id, label, added_at_ms)
              VALUES (?1, ?2, ?3)
@@ -90,12 +95,16 @@ impl HeimStore {
     }
 
     pub fn total_bytes(&self) -> Result<u64, StoreError> {
-        let env_bytes: i64 = self
-            .conn
-            .query_row("SELECT COALESCE(SUM(size_bytes), 0) FROM envelopes", [], |r| r.get(0))?;
-        let blob_bytes: i64 = self
-            .conn
-            .query_row("SELECT COALESCE(SUM(size_bytes), 0) FROM blobs", [], |r| r.get(0))?;
+        let env_bytes: i64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(size_bytes), 0) FROM envelopes",
+            [],
+            |r| r.get(0),
+        )?;
+        let blob_bytes: i64 =
+            self.conn
+                .query_row("SELECT COALESCE(SUM(size_bytes), 0) FROM blobs", [], |r| {
+                    r.get(0)
+                })?;
         Ok((env_bytes + blob_bytes).max(0) as u64)
     }
 
@@ -127,7 +136,13 @@ impl HeimStore {
         self.conn.execute(
             "INSERT INTO envelopes (app, namespace, envelope_hash, ciphertext, size_bytes)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![app, namespace, &envelope_hash[..], ciphertext, incoming as i64],
+            params![
+                app,
+                namespace,
+                &envelope_hash[..],
+                ciphertext,
+                incoming as i64
+            ],
         )?;
         Ok(self.conn.last_insert_rowid() as u64)
     }
@@ -215,7 +230,9 @@ impl HeimStore {
     }
 
     pub fn get_blob(&self, hash: &[u8; 32], now_ms: u64) -> Result<Option<Vec<u8>>, StoreError> {
-        let mut stmt = self.conn.prepare("SELECT data FROM blobs WHERE hash = ?1")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT data FROM blobs WHERE hash = ?1")?;
         let mut rows = stmt.query(params![&hash[..]])?;
         if let Some(r) = rows.next()? {
             let data: Vec<u8> = r.get(0)?;
@@ -262,14 +279,27 @@ mod tests {
         assert!(!store.is_peer_allowed("stranger").unwrap());
 
         let h1 = *blake3::hash(b"ct-1").as_bytes();
-        let seq1 = store.put_envelope("skriv", "default", &h1, b"ct-1").unwrap();
+        let seq1 = store
+            .put_envelope("skriv", "default", &h1, b"ct-1")
+            .unwrap();
         assert_eq!(seq1, 1);
         // Idempotent duplicate returns same local_seq
-        assert_eq!(store.put_envelope("skriv", "default", &h1, b"ct-1").unwrap(), 1);
+        assert_eq!(
+            store
+                .put_envelope("skriv", "default", &h1, b"ct-1")
+                .unwrap(),
+            1
+        );
 
         let list = store.list_since("skriv", "default", 0, 10).unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(store.get_envelope("skriv", "default", &h1).unwrap().unwrap(), b"ct-1");
+        assert_eq!(
+            store
+                .get_envelope("skriv", "default", &h1)
+                .unwrap()
+                .unwrap(),
+            b"ct-1"
+        );
 
         let bh = store.put_blob("lytt", b"mp3-bytes", 2000).unwrap();
         assert!(store.has_blob(&bh).unwrap());
