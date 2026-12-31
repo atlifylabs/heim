@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/atlifylabs/heim"
-description = "Always-on encrypted personal home node for Atlify Labs apps on Raspberry Pi or Lightsail"
+description = "Always-on encrypted personal home node for Atlify apps on Raspberry Pi or Lightsail"
 
 [dependencies]
 anyhow = "1"
