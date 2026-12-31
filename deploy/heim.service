@@ -1,0 +1,22 @@
+[Unit]
+Description=Heim - Atlify Always-On Encrypted Personal Home Node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=heim
+Group=heim
+ExecStart=/usr/local/bin/heim start --data-dir /var/lib/heim --quota-mb 10240
+Restart=always
+RestartSec=5
+MemoryMax=128M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/heim
+
+[Install]
+WantedBy=multi-user.target
