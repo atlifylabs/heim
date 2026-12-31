@@ -2,6 +2,10 @@
 
 An always-on encrypted home node for Atlify apps. Run it on a Raspberry Pi, a home Linux box, or a $5 AWS Lightsail instance so your phone and desktop can catch up while the other device is offline.
 
+- **Website:** [atlify.com/heim](https://atlify.com/heim)
+- **Specification:** [RFC-0004](https://github.com/atlifylabs/standards/blob/main/rfcs/RFC-0004-personal-home-node.md)
+- **License:** Apache-2.0
+
 *Heim* means "home" in Norwegian.
 
 ## How it works
