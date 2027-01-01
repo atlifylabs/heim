@@ -1,6 +1,6 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-light.svg" width="40" height="40" align="center" alt=""></picture> Heim
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-light.svg" width="40" height="40" align="center" alt=""></picture> Heim (Home)
 
-> **Home** (*heim*) · A Rust daemon for storing client-encrypted envelopes and blobs on a Raspberry Pi or server over Iroh 1.7.
+> A Rust daemon for storing client-encrypted envelopes and blobs on a Raspberry Pi or server over Iroh 1.7.
 
 [atlify.com/heim](https://atlify.com/heim) · [RFC-0004](https://github.com/atlifylabs/standards/blob/main/rfcs/RFC-0004-personal-home-node.md) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 
