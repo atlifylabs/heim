@@ -1,0 +1,24 @@
+[Unit]
+Description=Collect aggregate Heim storage usage for a local display
+After=heim.service
+Requisite=heim.service
+
+[Service]
+Type=oneshot
+User=heim
+Group=heim-display
+Environment=HEIM_DATA_DIR=/var/lib/heim
+Environment=HEIM_QUOTA_MB=10240
+RuntimeDirectory=heim-display
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+ExecStart=/bin/bash -euo pipefail -c '/usr/local/bin/heim status --json | /usr/bin/python3 -I /usr/local/lib/heim/panel.py collect /run/heim-display'
+TimeoutStartSec=30
+InaccessiblePaths=-/var/lib/heim/node.key
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes

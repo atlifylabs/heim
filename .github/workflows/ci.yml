@@ -11,3 +11,17 @@ jobs:
 
   privacy:
     uses: atlifylabs/.github/.github/workflows/privacy-scan.yml@v1
+
+  panel:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil fonts-dejavu-core
+          /usr/bin/python3 -B -m unittest discover -s tests
+          systemd-analyze verify deploy/heim-snapshot.service deploy/heim-snapshot.timer

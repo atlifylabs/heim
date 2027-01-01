@@ -83,7 +83,7 @@ jobs:
           cp LICENSE README.md "$STAGE/"
           if [ "$INCLUDE_SYSTEMD" = "true" ]; then
             mkdir -p "$STAGE/deploy"
-            cp deploy/heim.service "$STAGE/deploy/heim.service"
+            cp deploy/heim.service deploy/heim-snapshot.{service,timer} deploy/panel.py "$STAGE/deploy/"
           fi
 
           tar -C dist -czf "dist/heim-${VER}-${LABEL}.tar.gz" "heim-${VER}-${LABEL}"

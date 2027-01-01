@@ -61,6 +61,48 @@ Pass the same `--quota-mb` or `HEIM_QUOTA_MB` as the daemon. The limit is a laun
 
 For an E-Ink panel, run the command locally as the service user and pass only its output to the renderer. Refresh on changes. If the command fails or the schema is unknown, mark the last reading stale. Monitor the daemon separately before displaying an online indicator. No inbound HTTP listener is needed.
 
+### Raspberry Pi display
+
+The optional [panel tool](deploy/panel.py) has two independent commands. The collector
+reads schema 1 on stdin, keeps only aggregate counts and byte totals, adds a UTC observation
+time, then atomically replaces `status.json`. A failed collection leaves the last sample intact.
+The renderer reads only that file. Its output is a 400 × 300, one-bit PNG. It needs Python
+3.9+, Pillow and DejaVu Sans (`python3-pil` and `fonts-dejavu-core` on Raspberry Pi OS).
+
+Try a local preview with an existing node, using the daemon's data directory and quota.
+
+```bash
+set -o pipefail
+samples=$(mktemp -d)
+heim status --json | python3 -I deploy/panel.py collect "$samples"
+python3 -I deploy/panel.py render "$samples" > "$samples/preview.png"
+```
+
+For a permanent installation, keep the two processes separate.
+
+1. Create a system group named `heim-display`. Give a dedicated renderer account that
+   group and only the hardware access needed for the panel. Do not grant access to the
+   Heim data directory. Keep the daemon's state directory at mode `0700`.
+2. Install `panel.py` at `/usr/local/lib/heim/panel.py` and the two `heim-snapshot` units
+   from `deploy/` under `/etc/systemd/system/`. Use root-owned files. Match the data path,
+   inaccessible key path and quota to the existing `heim.service`. The supplied collector
+   uses the service account, has no network access and only writes the display snapshot.
+3. Run `systemctl daemon-reload` and `systemctl enable --now heim-snapshot.timer`.
+   A successful sample creates `/run/heim-display/status.json` with mode `0640`.
+4. As the renderer user, run `python3 -I /usr/local/lib/heim/panel.py render /run/heim-display`
+   periodically and feed stdout to the driver for your exact panel revision. Use `--dark`
+   for inverted ink or `--hide-counts` for a storage-only screen. Skip identical frames.
+   Continue polling even when the snapshot stops changing so overdue readings appear.
+
+Samples run every five minutes. After 15 minutes the screen shows **Reading overdue**
+with the last observation time. A missing, invalid or future-dated reading shows
+**No reading**. The timestamp stays visible because an unpowered screen can retain its
+last frame. The scripts neither select a GPIO driver nor change the panel refresh mode.
+
+A future private view needs a separately paired, explicitly enabled app client.
+Keep messages, calendar data, pairing secrets and decryption keys out of the collector,
+the ambient snapshot and the Heim daemon.
+
 ## License
 
 Apache-2.0. See [LICENSE](./LICENSE).
