@@ -29,7 +29,7 @@ impl ReplicaHandler {
         Self { store }
     }
 
-    fn dispatch(&self, req: ReplicaRequest) -> ReplicaResponse {
+    fn dispatch(&self, remote_id: &str, req: ReplicaRequest) -> ReplicaResponse {
         let guard = match self.store.lock() {
             Ok(g) => g,
             Err(_) => {
@@ -38,6 +38,12 @@ impl ReplicaHandler {
                 };
             }
         };
+        // A peer may have been revoked while the request was in flight.
+        if !guard.is_peer_allowed(remote_id).unwrap_or(false) {
+            return ReplicaResponse::Error {
+                message: "unauthorized peer".into(),
+            };
+        }
         let now = now_epoch_ms();
         match req {
             ReplicaRequest::PutEnvelope {
@@ -115,7 +121,7 @@ impl ProtocolHandler for ReplicaHandler {
             .await
             .map_err(|e| AcceptError::from_err(std::io::Error::other(e.to_string())))?;
         let resp = match postcard::from_bytes::<ReplicaRequest>(&req_bytes) {
-            Ok(req) => self.dispatch(req),
+            Ok(req) => self.dispatch(&remote_id, req),
             Err(e) => ReplicaResponse::Error {
                 message: format!("invalid request: {e}"),
             },
@@ -226,6 +232,11 @@ mod tests {
                 ciphertext: Some(b"opaque-ciphertext".to_vec())
             }
         );
+
+        HeimStore::revoke_peer(&dir.path().join("heim.sqlite"), &client_ep.id().to_string())
+            .unwrap();
+        let revoked = send_rpc(&client_ep, addr.clone(), &ReplicaRequest::HasBlob { hash }).await;
+        assert!(revoked.is_err());
 
         // Unauthorized peer is rejected
         let rogue_res = send_rpc(&rogue_ep, addr, &ReplicaRequest::HasBlob { hash }).await;

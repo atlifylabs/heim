@@ -5,7 +5,7 @@ mod store;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use atlify_identity::{AtlifyTicket, IdentityKeypair, TicketKind, TicketPayload, now_epoch_ms};
 use clap::{Parser, Subcommand};
 
@@ -47,17 +47,40 @@ enum Command {
     Allow {
         #[arg(long, env = "HEIM_DATA_DIR", default_value = "./data")]
         data_dir: PathBuf,
-        endpoint_id: String,
+        endpoint_id: iroh::EndpointId,
         #[arg(long, default_value = "")]
         label: String,
     },
-    /// Print node EndpointId, authorized peer count, and disk usage
+    /// Remove a peer from the node-wide allowlist
+    Revoke {
+        #[arg(long, env = "HEIM_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        endpoint_id: iroh::EndpointId,
+    },
+    /// Read stored counts and payload usage without initializing the node
     Status {
+        /// Emit aggregate JSON only, without accessing the node identity
+        #[arg(long)]
+        json: bool,
         #[arg(long, env = "HEIM_DATA_DIR", default_value = "./data")]
         data_dir: PathBuf,
         #[arg(long, env = "HEIM_QUOTA_MB", default_value_t = 10240)]
         quota_mb: u64,
     },
+}
+
+async fn shutdown_signal() -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut terminate = signal(SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result,
+            _ = terminate.recv() => Ok(()),
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await
 }
 
 #[tokio::main]
@@ -78,14 +101,23 @@ async fn main() -> Result<()> {
                 &db_path,
                 quota_mb.saturating_mul(1024 * 1024),
             )?));
-            let endpoint =
-                atlify_net::bind_endpoint(secret, relay_mode, vec![REPLICA_ALPN.to_vec()]).await?;
+            // SDK v0.1.0 enables public address discovery even with relays disabled.
+            let endpoint = if local_only {
+                iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+                    .secret_key(secret)
+                    .relay_mode(iroh::RelayMode::Disabled)
+                    .alpns(vec![REPLICA_ALPN.to_vec()])
+                    .bind()
+                    .await?
+            } else {
+                atlify_net::bind_endpoint(secret, relay_mode, vec![REPLICA_ALPN.to_vec()]).await?
+            };
             println!("Heim node online");
             println!("EndpointId: {}", endpoint.id());
             println!("ALPN: {}", String::from_utf8_lossy(REPLICA_ALPN));
 
             let router = server::spawn_router(endpoint, store);
-            tokio::signal::ctrl_c().await?;
+            shutdown_signal().await?;
             router.shutdown().await?;
         }
         Command::Pair {
@@ -101,7 +133,7 @@ async fn main() -> Result<()> {
                     kind: TicketKind::DevicePair,
                     endpoint_id: id.public_key_bytes(),
                     relay_hint: Some(atlify_net::ATLIFY_RELAY_URLS[0].to_owned()),
-                    secret: hex::decode(id.public_key_hex())?[..16].to_vec(),
+                    secret: rand::random::<[u8; 16]>().to_vec(),
                     expires_at_ms: now_epoch_ms().saturating_add(ttl_secs.saturating_mul(1000)),
                 },
             )?;
@@ -113,22 +145,50 @@ async fn main() -> Result<()> {
             label,
         } => {
             let store = HeimStore::open(&data_dir.join("heim.sqlite"), 10240 * 1024 * 1024)?;
-            store.allow_peer(&endpoint_id, &label, now_epoch_ms())?;
+            store.allow_peer(&endpoint_id.to_string(), &label, now_epoch_ms())?;
             println!("Authorized peer {endpoint_id}");
         }
-        Command::Status { data_dir, quota_mb } => {
-            let key = atlify_net::load_or_create_secret_key(&data_dir.join("node.key"))?;
-            let store = HeimStore::open(
+        Command::Revoke {
+            data_dir,
+            endpoint_id,
+        } => {
+            let removed =
+                HeimStore::revoke_peer(&data_dir.join("heim.sqlite"), &endpoint_id.to_string())?;
+            println!(
+                "{}",
+                if removed {
+                    "Peer revoked"
+                } else {
+                    "Peer was not authorized"
+                }
+            );
+        }
+        Command::Status {
+            data_dir,
+            quota_mb,
+            json,
+        } => {
+            let s = HeimStore::read_stats(
                 &data_dir.join("heim.sqlite"),
                 quota_mb.saturating_mul(1024 * 1024),
-            )?;
-            let s = store.stats()?;
-            println!("EndpointId: {}", key.public());
+            )
+            .context("cannot read Heim storage, check --data-dir and start the node first")?;
+            if json {
+                println!("{}", serde_json::to_string(&s)?);
+                return Ok(());
+            }
+            let seed: [u8; 32] = std::fs::read(data_dir.join("node.key"))?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("invalid node key length"))?;
+            println!(
+                "EndpointId: {}",
+                iroh::SecretKey::from_bytes(&seed).public()
+            );
             println!("Authorized peers: {}", s.authorized_peers);
             println!("Encrypted envelopes: {}", s.envelope_count);
             println!("Content-addressed blobs: {}", s.blob_count);
             println!(
-                "Storage used: {:.2} MB / {:.0} MB",
+                "Payload used: {:.2} MiB / {:.0} MiB",
                 s.total_bytes as f64 / (1024.0 * 1024.0),
                 s.quota_bytes as f64 / (1024.0 * 1024.0)
             );

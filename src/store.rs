@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use atlify_sync::{SqliteMigration, open_and_migrate};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use thiserror::Error;
 
 use crate::proto::EnvelopeRef;
@@ -42,6 +42,8 @@ pub enum StoreError {
     Sync(#[from] atlify_sync::SyncError),
     #[error("sqlite error: {0}")]
     Db(#[from] rusqlite::Error),
+    #[error("envelope hash already stored with different ciphertext")]
+    EnvelopeConflict,
     #[error("storage quota exceeded ({used_bytes} + {incoming_bytes} > {quota_bytes} bytes)")]
     QuotaExceeded {
         used_bytes: u64,
@@ -50,8 +52,9 @@ pub enum StoreError {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct NodeStats {
+    pub schema_version: u8,
     pub authorized_peers: u64,
     pub envelope_count: u64,
     pub blob_count: u64,
@@ -85,6 +88,14 @@ impl HeimStore {
         Ok(())
     }
 
+    pub fn revoke_peer(path: &Path, endpoint_id: &str) -> Result<bool, StoreError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        Ok(conn.execute(
+            "DELETE FROM authorized_peers WHERE endpoint_id = ?1",
+            [endpoint_id],
+        )? > 0)
+    }
+
     pub fn is_peer_allowed(&self, endpoint_id: &str) -> Result<bool, StoreError> {
         let count: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM authorized_peers WHERE endpoint_id = ?1",
@@ -115,12 +126,21 @@ impl HeimStore {
         envelope_hash: &[u8; 32],
         ciphertext: &[u8],
     ) -> Result<u64, StoreError> {
-        if let Ok(existing_seq) = self.conn.query_row(
-            "SELECT local_seq FROM envelopes WHERE app = ?1 AND namespace = ?2 AND envelope_hash = ?3",
-            params![app, namespace, &envelope_hash[..]],
-            |r| r.get::<_, i64>(0),
-        ) {
-            return Ok(existing_seq as u64);
+        let existing = self
+            .conn
+            .query_row(
+                "SELECT local_seq, ciphertext = ?4 FROM envelopes
+             WHERE app = ?1 AND namespace = ?2 AND envelope_hash = ?3",
+                params![app, namespace, &envelope_hash[..], ciphertext],
+                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, bool>(1)?)),
+            )
+            .optional()?;
+        if let Some((seq, same)) = existing {
+            return if same {
+                Ok(seq)
+            } else {
+                Err(StoreError::EnvelopeConflict)
+            };
         }
 
         let used = self.total_bytes()?;
@@ -160,18 +180,26 @@ impl HeimStore {
              WHERE app = ?1 AND namespace = ?2 AND local_seq > ?3
              ORDER BY local_seq ASC LIMIT ?4",
         )?;
-        let rows = stmt.query_map(params![app, namespace, after_seq as i64, cap], |r| {
-            let seq: i64 = r.get(0)?;
-            let h: Vec<u8> = r.get(1)?;
-            let mut arr = [0u8; 32];
-            if h.len() == 32 {
-                arr.copy_from_slice(&h);
-            }
-            Ok(EnvelopeRef {
-                local_seq: seq as u64,
-                envelope_hash: arr,
-            })
-        })?;
+        let rows = stmt.query_map(
+            params![
+                app,
+                namespace,
+                i64::try_from(after_seq).unwrap_or(i64::MAX),
+                cap
+            ],
+            |r| {
+                let seq: i64 = r.get(0)?;
+                let h: Vec<u8> = r.get(1)?;
+                let mut arr = [0u8; 32];
+                if h.len() == 32 {
+                    arr.copy_from_slice(&h);
+                }
+                Ok(EnvelopeRef {
+                    local_seq: seq as u64,
+                    envelope_hash: arr,
+                })
+            },
+        )?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
@@ -246,29 +274,78 @@ impl HeimStore {
         }
     }
 
-    pub fn stats(&self) -> Result<NodeStats, StoreError> {
-        let authorized_peers: i64 =
-            self.conn
-                .query_row("SELECT COUNT(*) FROM authorized_peers", [], |r| r.get(0))?;
-        let envelope_count: i64 =
-            self.conn
-                .query_row("SELECT COUNT(*) FROM envelopes", [], |r| r.get(0))?;
-        let blob_count: i64 = self
-            .conn
-            .query_row("SELECT COUNT(*) FROM blobs", [], |r| r.get(0))?;
-        Ok(NodeStats {
-            authorized_peers: authorized_peers.max(0) as u64,
-            envelope_count: envelope_count.max(0) as u64,
-            blob_count: blob_count.max(0) as u64,
-            total_bytes: self.total_bytes()?,
-            quota_bytes: self.quota_bytes,
-        })
+    /// One consistent snapshot, without initializing a node, migrating the DB,
+    /// or reading labels, keys, namespace names or application data.
+    pub fn read_stats(path: &Path, quota_bytes: u64) -> Result<NodeStats, StoreError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM authorized_peers),
+                    (SELECT COUNT(*) FROM envelopes),
+                    (SELECT COUNT(*) FROM blobs),
+                    (SELECT COALESCE(SUM(size_bytes), 0) FROM envelopes)
+                    + (SELECT COALESCE(SUM(size_bytes), 0) FROM blobs)",
+            [],
+            |row| {
+                Ok(NodeStats {
+                    schema_version: 1,
+                    authorized_peers: row.get(0)?,
+                    envelope_count: row.get(1)?,
+                    blob_count: row.get(2)?,
+                    total_bytes: row.get(3)?,
+                    quota_bytes,
+                })
+            },
+        )?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_is_read_only_and_revoke_is_visible_to_the_running_node() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heim.sqlite");
+        assert!(HeimStore::read_stats(&path, 128).is_err());
+        assert!(!path.exists());
+        let node = HeimStore::open(&path, 128).unwrap();
+        node.allow_peer("p", "private label", 1).unwrap();
+        node.put_envelope("a", "one", &[0; 32], b"x").unwrap();
+        node.put_blob("a", b"yz", 1).unwrap();
+        let s = HeimStore::read_stats(&path, 128).unwrap();
+        assert_eq!(
+            (
+                s.total_bytes,
+                s.envelope_count,
+                s.blob_count,
+                s.authorized_peers
+            ),
+            (3, 1, 1, 1)
+        );
+        assert!(HeimStore::revoke_peer(&path, "p").unwrap());
+        assert!(!node.is_peer_allowed("p").unwrap());
+        assert!(!HeimStore::revoke_peer(&path, "p").unwrap());
+    }
+
+    #[test]
+    fn retries_cannot_replace_or_alias_different_envelopes() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = HeimStore::open(&dir.path().join("db"), 2).unwrap();
+        let hash = [1; 32];
+        node.put_envelope("app", "one", &hash, b"x").unwrap();
+        node.put_envelope("app", "two", &hash, b"y").unwrap();
+        assert!(matches!(
+            node.put_envelope("app", "one", &hash, b"z"),
+            Err(StoreError::EnvelopeConflict)
+        ));
+        assert_eq!(node.put_envelope("app", "one", &hash, b"x").unwrap(), 1);
+        assert!(
+            node.list_since("app", "one", u64::MAX, 5)
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn stores_blind_envelopes_blobs_and_enforces_quota() {
