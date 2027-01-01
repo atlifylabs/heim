@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and publish (e.g. v0.1.0)'
+        description: 'Existing release tag to build (e.g. v0.2.0)'
         required: true
 
 permissions:
@@ -95,36 +95,33 @@ jobs:
           path: dist/heim-${{ needs.meta.outputs.ver }}-${{ matrix.label }}.tar.gz
           if-no-files-found: error
 
-  publish:
-    name: Publish GitHub Release
+  bundle:
+    name: Stage release archives
     needs: [meta, build]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: heim-*
           path: dist
           merge-multiple: true
 
-      - name: Generate SHA-256 checksums & publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.meta.outputs.tag }}
-          VER: ${{ needs.meta.outputs.ver }}
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum heim-${VER}-*.tar.gz > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: sha256sum heim-*.tar.gz > SHA256SUMS.txt
 
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" heim-${VER}-*.tar.gz SHA256SUMS.txt \
-              --repo "${{ github.repository }}" --clobber
-          else
-            gh release create "$TAG" heim-${VER}-*.tar.gz SHA256SUMS.txt \
-              --repo "${{ github.repository }}" \
-              --title "Heim ${VER}" \
-              --generate-notes
-          fi
+      # Publish the reviewed bundle from the maintainer account. Actions has no release write access.
+      - name: Stage files for maintainer publication
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: |
+            dist/heim-*.tar.gz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
