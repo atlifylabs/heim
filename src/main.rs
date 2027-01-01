@@ -33,6 +33,9 @@ enum Command {
         quota_mb: u64,
         #[arg(long, env = "HEIM_LOCAL_ONLY", default_value_t = false)]
         local_only: bool,
+        /// Listen on exactly this UDP address for direct connections. Requires --local-only.
+        #[arg(long, env = "HEIM_BIND", requires = "local_only")]
+        bind: Option<std::net::SocketAddr>,
     },
     /// Issue a signed atlify1_ pairing ticket for an app device
     Pair {
@@ -91,6 +94,7 @@ async fn main() -> Result<()> {
             data_dir,
             quota_mb,
             local_only,
+            bind,
         } => {
             let key_path = data_dir.join("node.key");
             let db_path = data_dir.join("heim.sqlite");
@@ -103,12 +107,16 @@ async fn main() -> Result<()> {
             )?));
             // SDK v0.1.0 enables public address discovery even with relays disabled.
             let endpoint = if local_only {
-                iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+                let builder = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
                     .secret_key(secret)
                     .relay_mode(iroh::RelayMode::Disabled)
-                    .alpns(vec![REPLICA_ALPN.to_vec()])
-                    .bind()
-                    .await?
+                    .alpns(vec![REPLICA_ALPN.to_vec()]);
+                let builder = if let Some(addr) = bind {
+                    builder.clear_ip_transports().bind_addr(addr)?
+                } else {
+                    builder
+                };
+                builder.bind().await?
             } else {
                 atlify_net::bind_endpoint(secret, relay_mode, vec![REPLICA_ALPN.to_vec()]).await?
             };

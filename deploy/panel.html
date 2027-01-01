@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Heim · Storage snapshot</title>
+<style>
+:root{color-scheme:light;--paper:#f7f7f9;--card:#fff;--ink:#111;--soft:#54545e;--line:#e4e4e7;--empty:#e9e9ee;--ok:#15803d;--warn:#a54208}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--paper:#0a0a0a;--card:#131313;--ink:#ededed;--soft:#b4b4bc;--line:#2d2d31;--empty:#303036;--ok:#46bc80;--warn:#efa549}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(920px,91%);margin:clamp(22px,6vh,72px) auto}
+header,.row,.brand,.status,.legend,footer{display:flex;align-items:center;gap:12px}
+header,.row,footer{justify-content:space-between;flex-wrap:wrap}
+.brand{font-size:26px;letter-spacing:-.04em;font-weight:650}
+.status{gap:9px;font-size:14px;font-weight:550}
+.status:before,.key:before{content:"";display:inline-block;background:var(--ok);width:9px;height:9px;border-radius:100%}
+.warn:before{background:var(--warn)}
+article,section{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:26px}
+article{padding:clamp(20px,4vw,40px)}
+h1,h2{font-size:16px;letter-spacing:-.015em;font-weight:550;margin:0}
+p{margin:0}
+strong{font-weight:600}
+.total{margin:20px 0 24px;align-items:baseline;letter-spacing:-.035em}
+.total strong{font-size:clamp(38px,7vw,66px);line-height:1.1;letter-spacing:-.055em}
+.total span{font-size:clamp(18px,3vw,24px);color:var(--soft);font-variant-numeric:tabular-nums}
+.bar{background:var(--empty);border-radius:4px;overflow:hidden;position:relative;height:46px}
+.used{height:100%;background:var(--ink);width:@@WIDTH@@%}
+.bar:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(2% - 3px),var(--card) calc(2% - 3px) 2%)}
+.legend{margin-top:18px;gap:24px;flex-wrap:wrap;color:var(--soft);font-size:14px}
+.key:before{margin-right:8px;background:var(--ink);border-radius:2px}
+.key:last-child:before{background:var(--empty)}
+.meta,footer{color:var(--soft);font-size:13px;font-family:"Geist Mono",ui-monospace,monospace}
+section{display:grid;grid-template-columns:repeat(3,1fr);padding:28px 0}
+section[hidden]{display:none}
+section div{min-width:0;padding:0 30px}
+section div+div{border-left:1px solid var(--line)}
+section strong{display:block;margin-top:10px;font-size:clamp(24px,3vw,34px);letter-spacing:-.04em}
+section h2{color:var(--soft);font-size:14px}
+svg{display:block}
+footer{margin-top:26px;gap:8px;line-height:1.7}
+@media(max-width:670px){
+  section{grid-template-columns:1fr;padding:0 18px}
+  section div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:12px 0}
+  section div+div{border:0;border-top:1px solid var(--line)}
+  section strong{margin:0} .legend{gap:8px 16px} .total{gap:6px} .bar{height:32px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">
+    <svg aria-hidden="true" width="40" height="40" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="4" y="4" width="56" height="56" rx="14"/>
+      <path d="M16 30L32 16L48 30M21 26V47H43V26"/>
+      <circle cx="32" cy="36" r="3.5" stroke="none" fill="currentColor"/>
+    </svg>
+    Heim
+  </div>
+  <div id="status" role="status" class="status @@CLASS@@">@@STATE@@</div>
+</header>
+<article>
+  <div class="row"><h1>Encrypted storage</h1><span class="meta">@@PERCENT@@</span></div>
+  <p class="row total"><strong>@@USED@@</strong><span>@@QUOTA@@</span></p>
+  <div class="bar" aria-hidden="true"><div class="used"></div></div>
+  <div class="legend"><span class="key">Stored data</span><span class="key">@@FREE@@</span></div>
+</article>
+<section aria-label="Storage details" @@HIDDEN@@>
+  <div><h2>Authorized devices</h2><strong>@@PEERS@@</strong></div>
+  <div><h2>Encrypted records</h2><strong>@@RECORDS@@</strong></div>
+  <div><h2>Stored files</h2><strong>@@FILES@@</strong></div>
+</section>
+<footer><span>Local snapshot</span><span>Last reading · @@STAMP@@</span></footer>
+</main>
+<script>
+const stamp = @@EPOCH@@;
+function checkAge() {
+  const age = Date.now() / 1000 - stamp;
+  if (stamp && (age > @@MAXAGE@@ || age < 0)) {
+    const status = document.getElementById("status");
+    status.classList.add("warn");
+    status.textContent = age < 0 ? "Check the clock" : "Reading overdue";
+  }
+}
+checkAge();
+setInterval(checkAge, 30000);
+</script>
+</body>
+</html>

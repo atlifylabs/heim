@@ -9,6 +9,7 @@ User=heim
 Group=heim-display
 Environment=HEIM_DATA_DIR=/var/lib/heim
 Environment=HEIM_QUOTA_MB=10240
+EnvironmentFile=-/etc/default/heim
 RuntimeDirectory=heim-display
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes

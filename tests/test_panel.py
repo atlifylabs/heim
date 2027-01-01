@@ -54,6 +54,23 @@ class PanelTest(unittest.TestCase):
         self.file.write_text('{"schema_version":2}')
         self.assertEqual(panel.reading(self.folder, self.now), ("No reading", None))
 
+    def test_dashboard_is_offline_and_redacts_hidden_counts(self):
+        self.sample(authorized_peers=379, blob_count=8012)
+        state = panel.reading(self.folder, self.now)
+        page = panel.dashboard(*state)
+        self.assertIn(">379</strong>", page)
+        self.assertIn("8,012", page)
+        self.assertIn("12.50%", page)
+        self.assertNotIn("@@", page)
+        self.assertNotIn("https:", page)
+        private = panel.dashboard(*state, counts=False)
+        self.assertNotIn("8,012", private)
+        self.assertNotIn(">379</strong>", private)
+        self.assertIn("No reading", panel.dashboard("No reading", None))
+        self.assertIn("Reading overdue", panel.dashboard(*panel.reading(self.folder, self.now + 900)))
+        self.sample(total_bytes=17, quota_bytes=0)
+        self.assertIn("Quota reached", panel.dashboard(*panel.reading(self.folder, self.now)))
+
     def test_frames(self):
         self.assertEqual(panel.reading(self.folder, self.now), ("No reading", None))
         self.sample()

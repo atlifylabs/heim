@@ -121,6 +121,30 @@ def render(state, data, *, dark=False, counts=True):
     return image
 
 
+def dashboard(state, data, *, counts=True):
+    """Render an offline browser snapshot from the same aggregate-only input."""
+    page = Path(__file__).with_name("panel.html").read_text(encoding="utf-8")
+    values = dict(STATE=state, CLASS="" if state == "Storage snapshot" else "warn",
+                  HIDDEN="" if counts and data else "hidden", EPOCH="0",
+                  WIDTH="0", USED="No reading", QUOTA="", FREE="Quota unavailable",
+                  PEERS="", FILES="", RECORDS="", STAMP="Unavailable", PERCENT="",
+                  MAXAGE=str(MAX_AGE))
+    if data:
+        total, quota = data["total_bytes"], data["quota_bytes"]
+        percentage = min(100, 100 * total / quota) if quota else 100
+        observed = datetime.fromtimestamp(data["observed_at"], timezone.utc)
+        values.update(WIDTH=f"{percentage:.2f}", USED=size(total),
+                      QUOTA=f"of {size(quota)}", FREE=f"{size(max(0, quota-total))} remaining",
+                      STAMP=observed.strftime("%d %b %Y · %H:%M UTC"),
+                      EPOCH=str(data["observed_at"]), PERCENT=f"{percentage:.0f}% of quota")
+        if counts:
+            values.update(PEERS=count(data["authorized_peers"]),
+                          FILES=count(data["blob_count"]), RECORDS=count(data["envelope_count"]))
+    for key, value in values.items():
+        page = page.replace("@@" + key + "@@", value)
+    return page
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -130,6 +154,9 @@ def main():
     render_cmd.add_argument("directory", type=Path)
     render_cmd.add_argument("--dark", action="store_true")
     render_cmd.add_argument("--hide-counts", action="store_true")
+    page = commands.add_parser("dashboard", help="Write a self-contained HTML snapshot to stdout")
+    page.add_argument("directory", type=Path)
+    page.add_argument("--hide-counts", action="store_true")
     args = parser.parse_args()
     if args.command == "collect":
         try:
@@ -137,6 +164,9 @@ def main():
             collect(raw, args.directory, int(time.time()))
         except (ValueError, OSError, RecursionError):
             parser.error("No valid snapshot written. Check Heim status and directory permissions.")
+    elif args.command == "dashboard":
+        html = dashboard(*reading(args.directory, int(time.time())), counts=not args.hide_counts)
+        sys.stdout.buffer.write(html.encode("utf-8"))
     else:
         frame = render(*reading(args.directory, int(time.time())),
                        dark=args.dark, counts=not args.hide_counts)

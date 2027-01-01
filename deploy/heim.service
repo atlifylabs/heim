@@ -7,7 +7,9 @@ Wants=network-online.target
 Type=simple
 User=heim
 Group=heim
-ExecStart=/usr/local/bin/heim start --data-dir /var/lib/heim --quota-mb 10240
+Environment=HEIM_QUOTA_MB=10240
+EnvironmentFile=-/etc/default/heim
+ExecStart=/usr/local/bin/heim start --data-dir /var/lib/heim
 Restart=always
 RestartSec=5
 MemoryMax=128M

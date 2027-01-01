@@ -1,10 +1,18 @@
-# Heim
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-dark.svg"><img src="https://raw.githubusercontent.com/atlifylabs/standards/main/assets/logos/heim-light.svg" width="40" height="40" align="center" alt=""></picture> Heim
 
 > **Home** (*heim*) · A Rust daemon for storing client-encrypted envelopes and blobs on a Raspberry Pi or server over Iroh 1.7.
 
 [atlify.com/heim](https://atlify.com/heim) · [RFC-0004](https://github.com/atlifylabs/standards/blob/main/rfcs/RFC-0004-personal-home-node.md) · [Relay Status](https://atlify.com/status) · `Apache-2.0`
 
 ---
+
+## Install
+
+For Linux x86_64, Linux ARM64 and Apple Silicon. [Review the installer](https://www.atlify.com/heim.sh) or [download a release](https://github.com/atlifylabs/heim/releases/latest).
+
+```bash
+curl -fsSL https://www.atlify.com/heim.sh | bash
+```
 
 ## Architecture
 
@@ -36,6 +44,10 @@ heim start
 ```
 
 Use `heim start --local-only` to disable relays and public address discovery. A client then needs a reachable direct address.
+
+For a fixed direct address, add `--bind 127.0.0.1:43517` to `heim start --local-only`. Use an address on the intended network interface for other devices. An occupied port fails startup. A node accepts requests only from peers you explicitly allow.
+
+Both systemd units read the optional root-owned `/etc/default/heim`. Set `HEIM_QUOTA_MB` there so the node and panel report the same budget. To keep the node direct-only, set `HEIM_LOCAL_ONLY=true`. `HEIM_BIND` is optional and requires direct-only mode. Install the node and collector units from the same revision.
 
 In another terminal with the same environment, use `heim status` for the node ID and storage totals. For a system service, set `HEIM_DATA_DIR=/var/lib/heim` and run commands as the service user. See [heim.service](deploy/heim.service).
 
@@ -78,12 +90,18 @@ heim status --json | python3 -I deploy/panel.py collect "$samples"
 python3 -I deploy/panel.py render "$samples" > "$samples/preview.png"
 ```
 
-For a permanent installation, keep the two processes separate.
+### Browser dashboard
+
+Run `python3 -I deploy/panel.py dashboard "$samples" > "$samples/heim.html"` and open the file locally. Keep `panel.html` next to `panel.py`. The HTML contains the sampled totals and timestamp. Add `--hide-counts` to omit device and record counts from the file. The page follows the system theme, warns when a reading gets old and makes no requests. Regenerate it to see a new sample.
+
+### Permanent installation
+
+Keep the two processes separate.
 
 1. Create a system group named `heim-display`. Give a dedicated renderer account that
    group and only the hardware access needed for the panel. Do not grant access to the
    Heim data directory. Keep the daemon's state directory at mode `0700`.
-2. Install `panel.py` at `/usr/local/lib/heim/panel.py` and the two `heim-snapshot` units
+2. Install `panel.py` and `panel.html` under `/usr/local/lib/heim/` and the two `heim-snapshot` units
    from `deploy/` under `/etc/systemd/system/`. Use root-owned files. Match the data path,
    inaccessible key path and quota to the existing `heim.service`. The supplied collector
    uses the service account, has no network access and only writes the display snapshot.

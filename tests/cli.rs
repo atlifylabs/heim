@@ -2,7 +2,10 @@ use std::process::Command;
 
 fn heim(dir: &std::path::Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_heim"));
-    cmd.env("HEIM_DATA_DIR", dir).env_remove("HEIM_QUOTA_MB");
+    cmd.env("HEIM_DATA_DIR", dir)
+        .env_remove("HEIM_QUOTA_MB")
+        .env_remove("HEIM_LOCAL_ONLY")
+        .env_remove("HEIM_BIND");
     cmd
 }
 
@@ -63,4 +66,16 @@ fn pairing_tickets_use_fresh_random_values() {
     assert_eq!(a.endpoint_id, b.endpoint_id);
     assert_eq!(a.secret.len(), 16);
     assert_ne!(a.secret, b.secret);
+}
+
+#[test]
+fn explicit_bind_only_runs_in_direct_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = heim(dir.path())
+        .args(["start", "--bind", "127.0.0.1:0"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("--local-only"));
+    assert!(!dir.path().join("node.key").exists());
 }
