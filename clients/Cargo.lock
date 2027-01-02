@@ -174,7 +174,7 @@ dependencies = [
 [[package]]
 name = "atlify-heim"
 version = "0.1.0"
-source = "git+https://github.com/atlifylabs/sdk?rev=c87f738eefaa54fa887a193fa4cc75d83a4cb891#c87f738eefaa54fa887a193fa4cc75d83a4cb891"
+source = "git+https://github.com/atlifylabs/sdk?rev=017d3e95c59571501901cb88eeab1e2485a1b359#017d3e95c59571501901cb88eeab1e2485a1b359"
 dependencies = [
  "anyhow",
  "atlify-identity",
@@ -197,7 +197,7 @@ dependencies = [
 [[package]]
 name = "atlify-identity"
 version = "0.1.0"
-source = "git+https://github.com/atlifylabs/sdk?rev=c87f738eefaa54fa887a193fa4cc75d83a4cb891#c87f738eefaa54fa887a193fa4cc75d83a4cb891"
+source = "git+https://github.com/atlifylabs/sdk?rev=017d3e95c59571501901cb88eeab1e2485a1b359#017d3e95c59571501901cb88eeab1e2485a1b359"
 dependencies = [
  "argon2",
  "base64 0.22.1",

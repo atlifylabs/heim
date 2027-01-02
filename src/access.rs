@@ -231,6 +231,7 @@ impl HeimStore {
                         "lytt" => g.write == phone,
                         "skriv" => g.write,
                         "ark" => !phone && g.write,
+                        "lytt-media" => g.write,
                         _ => false,
                     });
                 }
@@ -441,6 +442,14 @@ impl HeimStore {
             _ => bail!("unsupported in scoped mode"),
         };
         ensure!(app != "heim");
+        // Only a separately granted file collection can address its parts.
+        // The ordinary event cursor must never enumerate attachment bytes.
+        let scope = if let Some(parent) = scope.strip_suffix("/parts") {
+            ensure!(app == "lytt-media" && hex(parent) && !matches!(req, ListSince { .. }));
+            parent
+        } else {
+            scope.as_str()
+        };
         Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM grants WHERE endpoint=?1 AND app=?2 AND scope=?3 AND active=1 AND (writable OR NOT ?4))",params![remote,app,scope,write],|r|r.get(0))?)
     }
 }
@@ -531,6 +540,31 @@ mod tests {
         };
         for rejected in [
             request(true, vec![manager()]),
+            request(
+                true,
+                vec![Grant {
+                    app: "ark".into(),
+                    ..writer()
+                }],
+            ),
+            request(
+                true,
+                vec![Grant {
+                    app: "lytt-media".into(),
+                    write: false,
+                    ..writer()
+                }],
+            ),
+            request(
+                true,
+                vec![
+                    writer(),
+                    Grant {
+                        app: "lytt-media".into(),
+                        ..writer()
+                    },
+                ],
+            ),
             request(false, vec![writer()]),
             request(true, vec![grant(&player, false)]),
             request(false, vec![grant(&player, false), grant(&id(), false)]),
@@ -544,6 +578,43 @@ mod tests {
         ] {
             assert!(home.access(&owner, rejected, 3).is_err());
         }
+        let files = id();
+        let scope = id();
+        home.access(
+            &owner,
+            request(
+                false,
+                vec![Grant {
+                    app: "lytt-media".into(),
+                    endpoint: files.clone(),
+                    scope: scope.clone(),
+                    ..writer()
+                }],
+            ),
+            4,
+        )?;
+        home.access(&files, Operation::Confirm, 5)?;
+        let read_part = |app: &str, ns: &str| crate::proto::ReplicaRequest::GetEnvelope {
+            app: app.into(),
+            namespace: format!("{ns}/parts"),
+            envelope_hash: [0; 32],
+        };
+        assert!(home.permitted(&files, &read_part("lytt-media", &scope))?);
+        assert!(!home.permitted(&files, &read_part("lytt-media", &id()))?);
+        assert!(!home.permitted(&primary, &read_part("lytt-media", &scope))?);
+        assert!(home.permitted(&files, &read_part("lytt", &scope)).is_err());
+        assert!(
+            home.permitted(
+                &files,
+                &crate::proto::ReplicaRequest::ListSince {
+                    app: "lytt-media".into(),
+                    namespace: format!("{scope}/parts"),
+                    after_seq: 0,
+                    limit: 10
+                }
+            )
+            .is_err()
+        );
         home.access(&owner, request(false, vec![manager()]), 4)?;
         assert!(home.access(&console, Operation::Health, 5).is_err());
         home.access(&console, Operation::Confirm, 6)?;

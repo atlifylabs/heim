@@ -14,6 +14,7 @@ use std::{
 fn target(base: &Path, name: &str) -> Result<Home> {
     let (folder, app) = match name {
         "lytt" => ("Lytt", App::Lytt),
+        "lytt-media" => ("Lytt", App::LyttMedia),
         "skriv" => ("Skriv", App::Skriv),
         "ark" => ("Ark", App::Ark),
         _ => bail!("unknown app"),
@@ -24,6 +25,14 @@ fn target(base: &Path, name: &str) -> Result<Home> {
             profile.symlink_metadata()?.is_dir(),
             "invalid app directory"
         );
+    }
+    if app == App::LyttMedia {
+        let media = profile.join("audio");
+        ensure!(
+            !media.try_exists()? || media.symlink_metadata()?.is_dir(),
+            "invalid media directory"
+        );
+        return Ok(Home::new(&media, app));
     }
     Ok(Home::new(&profile, app))
 }
@@ -54,7 +63,7 @@ async fn run() -> Result<()> {
             console.revoke_group(id).await?;
             output(r#"{"removed":true}"#)
         }
-        [cmd, apps @ ..] if cmd == "join" && apps.len() <= 3 => {
+        [cmd, apps @ ..] if cmd == "join" && apps.len() <= 4 => {
             let locator = root.join("node.txt");
             ensure!(locator.metadata()?.len() <= 256);
             let mut join = Join::from_locator(&fs::read_to_string(locator)?)?;
@@ -98,6 +107,12 @@ mod tests {
         for name in ["heim", "../other", "Lytt", ""] {
             assert!(target(base, name).is_err());
         }
+        let audio = target(base, "lytt-media").unwrap();
+        assert_eq!(audio.app(), App::LyttMedia);
+        assert_eq!(
+            audio.directory,
+            base.join("Lytt").join("audio").join("heim")
+        );
         for (name, folder) in [("lytt", "Lytt"), ("skriv", "Skriv"), ("ark", "Ark")] {
             let app = target(base, name).unwrap();
             assert_eq!(app.directory, base.join(folder).join("heim"));

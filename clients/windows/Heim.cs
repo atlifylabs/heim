@@ -24,7 +24,7 @@ internal sealed class Heim : Form
     private Process child;
     private Icon customIcon;
     private Snapshot state;
-    private static readonly string[] names = { "Lytt", "Skriv", "Ark" };
+    private static readonly string[] names = { "Lytt", "Lytt audio", "Skriv", "Ark" };
     private bool Paired { get { return File.Exists(Path.Combine(home, "console", "heim", "membership.json")); } }
     private string Locator { get { return Path.Combine(home, "node.txt"); } }
 
@@ -266,10 +266,10 @@ internal sealed class Heim : Form
         Write(Paired ? "Choose additional apps for this computer." : "You’ll approve Heim on this PC to view storage and remove devices. You can include apps in the same request.", 70, false);
         Rule();
         var choices = new List<CheckBox>();
-        string[] scopes = { "Read listening progress", "Read and edit text drafts", "Read and edit notes" };
+        string[] scopes = { "Read listening progress", "Back up and retrieve audio files", "Read and edit text drafts", "Read and edit notes" };
         for (int i=0; i<names.Length; i++) {
             string app = names[i];
-            bool taken = Directory.Exists(Path.Combine(local, app, "heim"));
+            bool taken = Directory.Exists(Path.Combine(local, app == "Lytt audio" ? Path.Combine("Lytt", "audio") : app, "heim"));
             var check = new CheckBox { Text = app, Enabled = !taken, ForeColor = ink, BackColor = paper,
                 Font = new Font("Segoe UI", 11, FontStyle.Bold), Cursor = Cursors.Hand };
             check.SetBounds(38, y, 145, 48);
@@ -282,7 +282,7 @@ internal sealed class Heim : Form
         Write("Only select apps you use. After approval, turn on sync in each app when you’re ready. Direct connections are unchanged.", 76, false);
         ButtonRow("Create request", delegate {
             string args = "join";
-            foreach (var c in choices) if (c.Checked) args += " " + c.Text.ToLowerInvariant();
+            foreach (var c in choices) if (c.Checked) args += " " + (c.Text == "Lytt audio" ? "lytt-media" : c.Text.ToLowerInvariant());
             if (args == "join" && Paired) { MessageBox.Show(this, "Choose an app to connect."); return; }
             Join(args);
         });

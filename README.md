@@ -36,7 +36,7 @@ heim setup --address "$HEIM_BIND" --svg
 ```
 
 1. In [Heim on Android](clients/README.md) choose **Set up home**. Verify the eight characters on both displays and approve. Each new code replaces the previous one and expires after five minutes or a restart. The phone becomes the owner. Save a recovery kit.
-2. On Windows choose **Heim → Connect apps**. Select Lytt, Skriv or Ark. On the phone choose **Heim → Add computer**. Compare the code and review each permission. A single approval covers those installations. Each gets its own credentials.
+2. On Windows choose **Heim → Connect apps**. Select Lytt, Skriv or Ark. The [Lytt audio preview](clients/README.md#lytt-audio-preview) has a separate checkbox for desktop audio backup. On Android choose **Lytt → Settings → Heim → Connect audio** to request file access for the phone. Audio and listening progress are independent. On the phone choose **Heim → Add computer**. Compare the code and review each permission. A single approval covers those installations. Each gets its own credentials.
 3. In Lytt or Skriv on the same phone, choose **Settings → Heim → Connect to Heim**. Review the app’s request in Heim. For Skriv, pair the phone and computer directly and start Desktop Sync on Android. Enable home sync separately in each app. Enrolling Windows first or the phone app first reaches the same collection.
 4. Use **Connected devices** on Android or **Devices** on Windows to review or revoke groups. Windows can view storage and remove other groups. Only the owner can approve access or replace the recovery kit. Direct pairings, previously copied data and local keys remain after revocation.
 
