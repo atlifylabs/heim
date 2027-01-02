@@ -1,4 +1,6 @@
+mod access;
 mod proto;
+mod screen;
 mod server;
 mod store;
 
@@ -25,8 +27,25 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Start the Heim blind encrypted replica daemon over Iroh 1.7
+    /// Display a private five-minute first-owner code for an unclaimed scoped home.
+    Setup {
+        #[arg(long, env = "HEIM_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+        #[arg(long)]
+        address: std::net::SocketAddr,
+        #[arg(long)]
+        svg: bool,
+        /// Render the QR as a monochrome bit grid preceded by a verification code.
+        #[arg(long, conflicts_with = "svg")]
+        grid: bool,
+    },
+    /// Render a wpa_supplicant DPP bootstrap URI read on stdin for the setup screen.
+    WifiScreen,
+    /// Start the Heim replica service.
     Start {
+        /// Enable collection-scoped enrollment on an empty home. Persistent after restart.
+        #[arg(long, env = "HEIM_SCOPED", default_value_t = false)]
+        scoped: bool,
         #[arg(long, env = "HEIM_DATA_DIR", default_value = "./data")]
         data_dir: PathBuf,
         #[arg(long, env = "HEIM_QUOTA_MB", default_value_t = 10240)]
@@ -90,7 +109,48 @@ async fn shutdown_signal() -> std::io::Result<()> {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
+        Command::Setup {
+            data_dir,
+            address,
+            svg,
+            grid,
+        } => {
+            anyhow::ensure!(
+                address.port() != 0
+                    && !address.ip().is_unspecified()
+                    && !address.ip().is_multicast()
+            );
+            let seed: [u8; 32] = std::fs::read(data_dir.join("node.key"))?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("invalid identity"))?;
+            let id = iroh::SecretKey::from_bytes(&seed).public();
+            let now = now_epoch_ms();
+            let token = HeimStore::open(&data_dir.join("heim.sqlite"), 0)?.setup(now)?;
+            let code = format!("ah1:{address}/{id}/{token}/{}", now + 300000);
+            if svg || grid {
+                println!("{}", screen::render(&code, false, grid)?)
+            } else {
+                println!("{code}");
+            }
+        }
+        Command::WifiScreen => {
+            use std::io::Read;
+            let mut raw = String::new();
+            std::io::stdin()
+                .lock()
+                .take(2049)
+                .read_to_string(&mut raw)?;
+            let uri = raw.trim();
+            anyhow::ensure!(
+                uri.starts_with("DPP:")
+                    && uri.ends_with(";;")
+                    && uri.len() <= 2048
+                    && uri.is_ascii()
+            );
+            println!("{}", screen::render(uri, true, false)?);
+        }
         Command::Start {
+            scoped,
             data_dir,
             quota_mb,
             local_only,
@@ -105,12 +165,30 @@ async fn main() -> Result<()> {
                 &db_path,
                 quota_mb.saturating_mul(1024 * 1024),
             )?));
+            let protected = {
+                let g = store.lock().expect("store lock");
+                let flag = scoped || g.scoped_mode()?;
+                if flag {
+                    anyhow::ensure!(local_only, "scoped setup currently requires --local-only");
+                    if scoped {
+                        g.activate()?;
+                    }
+                    g.conn
+                        .execute("UPDATE home SET challenge=NULL,until_ms=NULL", [])?;
+                }
+                flag
+            };
+            let protocols = if protected {
+                vec![access::ACCESS.to_vec(), access::SCOPED.to_vec()]
+            } else {
+                vec![REPLICA_ALPN.to_vec()]
+            };
             // SDK v0.1.0 enables public address discovery even with relays disabled.
             let endpoint = if local_only {
                 let builder = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
                     .secret_key(secret)
                     .relay_mode(iroh::RelayMode::Disabled)
-                    .alpns(vec![REPLICA_ALPN.to_vec()]);
+                    .alpns(protocols);
                 let builder = if let Some(addr) = bind {
                     builder.clear_ip_transports().bind_addr(addr)?
                 } else {
@@ -122,7 +200,14 @@ async fn main() -> Result<()> {
             };
             println!("Heim node online");
             println!("EndpointId: {}", endpoint.id());
-            println!("ALPN: {}", String::from_utf8_lossy(REPLICA_ALPN));
+            println!(
+                "ALPN: {}",
+                String::from_utf8_lossy(if protected {
+                    access::SCOPED
+                } else {
+                    REPLICA_ALPN
+                })
+            );
 
             let router = server::spawn_router(endpoint, store);
             shutdown_signal().await?;

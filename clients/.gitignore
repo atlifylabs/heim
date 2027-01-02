@@ -1,0 +1,13 @@
+**/target/
+/android/.gradle/
+/android/local.properties
+/android/.kotlin/
+**/build/
+**/dist/
+**/src/main/rust-gen/
+**/src/main/jniLibs/
+*.keystore
+*.jks
+keystore.properties
+*.exe
+*.dll

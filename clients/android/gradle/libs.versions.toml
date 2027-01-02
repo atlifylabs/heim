@@ -1,0 +1,19 @@
+[versions]
+agp = "8.7.3"
+kotlin = "2.2.20"
+coroutines = "1.10.2"
+atlifyAndroid = "0.1.0"
+junit = "4.13.2"
+
+[libraries]
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+atlify-heim = { module = "com.atlify:heim", version.ref = "atlifyAndroid" }
+atlify-core = { module = "com.atlify:core", version.ref = "atlifyAndroid" }
+atlify-scanner = { module = "com.atlify:scanner", version.ref = "atlifyAndroid" }
+atlify-eink-ui = { module = "com.atlify:eink-ui", version.ref = "atlifyAndroid" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

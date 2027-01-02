@@ -7,6 +7,7 @@ repository = "https://github.com/atlifylabs/heim"
 description = "Always-on encrypted personal home node for Atlify apps on Raspberry Pi or Lightsail"
 
 [dependencies]
+qrcode = { version = "0.14", default-features = false }
 anyhow = "1"
 atlify-identity = { git = "https://github.com/atlifylabs/sdk", tag = "v0.1.0" }
 atlify-net = { git = "https://github.com/atlifylabs/sdk", tag = "v0.1.0" }

@@ -25,3 +25,106 @@ jobs:
           sudo apt-get install -y --no-install-recommends python3-pil fonts-dejavu-core
           /usr/bin/python3 -B -m unittest discover -s tests
           systemd-analyze verify deploy/heim-snapshot.service deploy/heim-snapshot.timer
+
+  managers:
+    name: Manager adapters
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients
+      - run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --locked --all-targets -- -D warnings
+          cargo test --workspace --locked
+
+  windows:
+    name: Windows manager
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: clients
+      - name: Compile and check a fresh profile
+        working-directory: clients
+        shell: pwsh
+        run: |
+          cargo build --locked -p heim-control
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./windows/build.ps1 -Helper ./target/debug/heim-control.exe
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'fresh-profile'
+          $status = ./windows/dist/heim-control.exe status
+          if ($LASTEXITCODE -or $status -ne '{"ready":false}') { throw 'Unexpected home state' }
+
+  android:
+    name: Android manager
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout heim
+        uses: actions/checkout@v4
+        with:
+          path: heim
+          persist-credentials: false
+
+      - name: Checkout atlifylabs/android
+        uses: actions/checkout@v4
+        with:
+          repository: atlifylabs/android
+          ref: a5e312238c61b8dd4cff32a676d7710d14d631a8
+          path: android
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache boltffi binary
+        id: boltffi_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/boltffi
+          key: ${{ runner.os }}-boltffi-0.32.1
+
+      - name: Install boltffi 0.32.1
+        if: steps.boltffi_cache.outputs.cache-hit != 'true'
+        run: cargo install boltffi_cli --version 0.32.1 --locked
+
+      - name: Generate Kotlin FFI bindings
+        working-directory: heim/clients/heim-ffi
+        run: boltffi generate kotlin
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install Android SDK components
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-35" > /dev/null
+
+      - name: Check manager tests and resources
+        working-directory: heim/clients/android
+        run: gradle :app:testReleaseUnitTest :app:assembleRelease --console=plain

@@ -34,6 +34,29 @@ const MIGRATIONS: &[SqliteMigration] = &[SqliteMigration {
             last_access_ms INTEGER NOT NULL
         );
     ",
+},SqliteMigration {
+ version:2,
+ sql:"
+ CREATE TABLE home(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT,challenge BLOB,until_ms INTEGER);
+ CREATE TABLE devices(id TEXT PRIMARY KEY);
+ CREATE TABLE collections(app TEXT NOT NULL,scope TEXT NOT NULL,PRIMARY KEY(app,scope));
+ CREATE TABLE grants(endpoint TEXT PRIMARY KEY,device TEXT NOT NULL REFERENCES devices(id),
+ app TEXT NOT NULL,scope TEXT NOT NULL,writable INTEGER NOT NULL,parcel BLOB,expires INTEGER NOT NULL,active INTEGER NOT NULL,UNIQUE(device,app,scope));
+ CREATE INDEX grants_by_group ON grants(device);
+ ",
+},SqliteMigration {
+ version:3,
+ sql:"
+ ALTER TABLE devices ADD COLUMN issuer TEXT;
+ ALTER TABLE devices ADD COLUMN companion INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE home ADD COLUMN recovery TEXT;
+ ALTER TABLE home ADD COLUMN primary_endpoint TEXT;
+ ",
+},SqliteMigration {
+ version:4,
+ sql:"
+ ALTER TABLE devices ADD COLUMN kind TEXT NOT NULL DEFAULT 'legacy';
+ ",
 }];
 
 #[derive(Debug, Error)]
@@ -42,6 +65,8 @@ pub enum StoreError {
     Sync(#[from] atlify_sync::SyncError),
     #[error("sqlite error: {0}")]
     Db(#[from] rusqlite::Error),
+    #[error("scoped home requires an owner approval")]
+    Scoped,
     #[error("envelope hash already stored with different ciphertext")]
     EnvelopeConflict,
     #[error("storage quota exceeded ({used_bytes} + {incoming_bytes} > {quota_bytes} bytes)")]
@@ -63,8 +88,8 @@ pub struct NodeStats {
 }
 
 pub struct HeimStore {
-    conn: Connection,
-    quota_bytes: u64,
+    pub(crate) conn: Connection,
+    pub(crate) quota_bytes: u64,
 }
 
 impl HeimStore {
@@ -79,17 +104,25 @@ impl HeimStore {
         label: &str,
         now_ms: u64,
     ) -> Result<(), StoreError> {
-        self.conn.execute(
+        let changed = self.conn.execute(
             "INSERT INTO authorized_peers (endpoint_id, label, added_at_ms)
-             VALUES (?1, ?2, ?3)
+             SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM home)
              ON CONFLICT(endpoint_id) DO UPDATE SET label = excluded.label",
             params![endpoint_id, label, now_ms as i64],
         )?;
+        if changed == 0 {
+            return Err(StoreError::Scoped);
+        }
         Ok(())
     }
 
     pub fn revoke_peer(path: &Path, endpoint_id: &str) -> Result<bool, StoreError> {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        if conn.table_exists(None, "grants")?
+            && conn.execute("DELETE FROM grants WHERE endpoint=?1", [endpoint_id])? > 0
+        {
+            return Ok(true);
+        }
         Ok(conn.execute(
             "DELETE FROM authorized_peers WHERE endpoint_id = ?1",
             [endpoint_id],
@@ -278,12 +311,19 @@ impl HeimStore {
     /// or reading labels, keys, namespace names or application data.
     pub fn read_stats(path: &Path, quota_bytes: u64) -> Result<NodeStats, StoreError> {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let peers = if conn.table_exists(None, "grants")? {
+            "(SELECT COUNT(*) FROM authorized_peers)+(SELECT COUNT(DISTINCT device) FROM grants WHERE active=1)"
+        } else {
+            "(SELECT COUNT(*) FROM authorized_peers)"
+        };
         Ok(conn.query_row(
-            "SELECT (SELECT COUNT(*) FROM authorized_peers),
+            &format!(
+                "SELECT {peers},
                     (SELECT COUNT(*) FROM envelopes),
                     (SELECT COUNT(*) FROM blobs),
                     (SELECT COALESCE(SUM(size_bytes), 0) FROM envelopes)
-                    + (SELECT COALESCE(SUM(size_bytes), 0) FROM blobs)",
+                    + (SELECT COALESCE(SUM(size_bytes), 0) FROM blobs)"
+            ),
             [],
             |row| {
                 Ok(NodeStats {

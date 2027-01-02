@@ -15,6 +15,7 @@ use crate::store::HeimStore;
 
 #[derive(Clone)]
 pub struct ReplicaHandler {
+    scoped: bool,
     store: Arc<Mutex<HeimStore>>,
 }
 
@@ -26,7 +27,10 @@ impl std::fmt::Debug for ReplicaHandler {
 
 impl ReplicaHandler {
     pub fn new(store: Arc<Mutex<HeimStore>>) -> Self {
-        Self { store }
+        Self {
+            store,
+            scoped: false,
+        }
     }
 
     fn dispatch(&self, remote_id: &str, req: ReplicaRequest) -> ReplicaResponse {
@@ -39,7 +43,13 @@ impl ReplicaHandler {
             }
         };
         // A peer may have been revoked while the request was in flight.
-        if !guard.is_peer_allowed(remote_id).unwrap_or(false) {
+        let allowed = if self.scoped {
+            guard.permitted(remote_id, &req).unwrap_or(false)
+        } else {
+            !guard.scoped_mode().unwrap_or(true)
+                && guard.is_peer_allowed(remote_id).unwrap_or(false)
+        };
+        if !allowed {
             return ReplicaResponse::Error {
                 message: "unauthorized peer".into(),
             };
@@ -107,7 +117,19 @@ impl ProtocolHandler for ReplicaHandler {
             .store
             .lock()
             .ok()
-            .and_then(|g| g.is_peer_allowed(&remote_id).ok())
+            .and_then(|g| {
+                if self.scoped {
+                    g.conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM grants WHERE endpoint=?1 AND active=1)",
+                            [&remote_id],
+                            |r| r.get::<_, bool>(0),
+                        )
+                        .ok()
+                } else {
+                    g.is_peer_allowed(&remote_id).ok()
+                }
+            })
             .unwrap_or(false);
 
         if !allowed {
@@ -140,6 +162,23 @@ impl ProtocolHandler for ReplicaHandler {
 
 /// Spawns the Iroh protocol router hosting `/atlify/heim/replica/1`.
 pub fn spawn_router(endpoint: Endpoint, store: Arc<Mutex<HeimStore>>) -> Router {
+    if store
+        .lock()
+        .expect("store lock")
+        .scoped_mode()
+        .expect("home mode")
+    {
+        return Router::builder(endpoint)
+            .accept(crate::access::ACCESS, crate::access::Access(store.clone()))
+            .accept(
+                crate::access::SCOPED,
+                ReplicaHandler {
+                    store,
+                    scoped: true,
+                },
+            )
+            .spawn();
+    }
     Router::builder(endpoint)
         .accept(REPLICA_ALPN, ReplicaHandler::new(store))
         .spawn()
