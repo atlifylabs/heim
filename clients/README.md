@@ -6,6 +6,19 @@ A direct link is still the fastest way to exchange changes while devices are onl
 
 These are preview clients for a [scoped home](../README.md#atlify-home-preview). Use matching builds and a fresh home for this flow. Existing app-owned previews and populated v1 nodes need their original clients. Keep their keys and data separate.
 
+## Which screen am I using?
+
+**Open Heim** in a Windows app launches the Windows manager. Home shows storage, connected apps and recovery status. Open **Devices** to review access. Press **Ctrl+1** through **Ctrl+4** to switch sections or **F5** to refresh Home. In **Appearance**, choose System, Light or Dark.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="windows/docs/home-dark.png">
+  <img src="windows/docs/home-light.png" alt="Heim on Windows showing sample storage, connected apps, device approvals and recovery status.">
+</picture>
+
+[Light](windows/docs/home-light.png) · [Dark](windows/docs/home-dark.png)
+
+The Pi runs the home service without a desktop. Its optional [E-Ink display](../deploy/panel.py) renders local status summaries. The owner phone handles setup and approvals.
+
 ## Set up once
 
 1. Connect the home, phone and PC to the same trusted network. Reserve the home’s address. On a headless Pi, open **Heim → Show setup code** on the configured Windows computer. The optional helper requests a five-minute code over your existing SSH connection.
@@ -30,7 +43,7 @@ These are two permissions for one app. Choose progress alone to keep your audio 
 
 ### Lytt audio preview
 
-Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Connected devices & apps → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. An audio backup includes the chosen files and embedded tags. Enabling audio allows streaming. Choose **Back up to Heim** on individual tracks or enable **Back up all to Heim** for automatic backup. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
+Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Settings → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. An audio backup includes the chosen files and embedded tags. Enabling audio allows streaming. Choose **Back up to Heim** on individual tracks or enable **Back up all to Heim** in **Settings → Storage** for automatic backup. The storage settings shared by paired Lytt players use their direct connection. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
 
 The server counts encrypted parts against the shared storage quota. It cannot see track names. Interrupted uploads and earlier versions may still use space. There is no automatic cleanup yet. Keep original files and monitor capacity. The owner can revoke a group to stop future reads. Copies already saved on a computer stay there.
 
