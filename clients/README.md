@@ -43,7 +43,11 @@ These are two permissions for one app. Choose progress alone to keep your audio 
 
 ### Lytt audio preview
 
-Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Settings → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. An audio backup includes the chosen files and embedded tags. Enabling audio allows streaming. Choose **Back up to Heim** on individual tracks or enable **Back up all to Heim** in **Settings → Storage** for automatic backup. The storage settings shared by paired Lytt players use their direct connection. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
+Use matching builds of the scoped server, Heim on Android and Lytt. In Lytt on the phone, open **Settings → Heim → Connect audio**. Review the file permission in Heim. For a computer select **Lytt audio** under **Heim → Connect apps** on Windows and approve the request on Android. You can add audio to a computer that already reads progress.
+
+Turn on **Audio access** in Lytt under **Settings → Heim** on the phone or **Settings → Devices → Heim** on desktop. This allows streaming when another player sleeps. Listening progress has its own permission.
+
+To include new imports and downloads automatically, enable **Back up this phone** or **Back up this computer** once on the source device. Backups include embedded tags and artwork. The phone uses Wi-Fi or Ethernet. The count in Lytt reflects acknowledged tracks. Use Heim to check how much storage remains. Directly paired players can also share download limits and backup settings with permission from the device being changed.
 
 The server counts encrypted parts against the shared storage quota. It cannot see track names. Interrupted uploads and earlier versions may still use space. There is no automatic cleanup yet. Keep original files and monitor capacity. The owner can revoke a group to stop future reads. Copies already saved on a computer stay there.
 
