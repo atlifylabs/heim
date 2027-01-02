@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/atlifylabs/heim"
-description = "Always-on encrypted personal home node for Atlify apps on Raspberry Pi or Lightsail"
+description = "Self-hosted storage for encrypted changes between Atlify devices"
 
 [dependencies]
 qrcode = { version = "0.14", default-features = false }
