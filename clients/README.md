@@ -6,6 +6,19 @@ A direct link is still the fastest way to exchange changes while devices are onl
 
 These are preview clients for a [scoped home](../README.md#atlify-home-preview). Use matching builds and a fresh home for this flow. Existing app-owned previews and populated v1 nodes need their original clients. Keep their keys and data separate.
 
+## Which screen am I using?
+
+**Open Heim** in a Windows app launches the Windows manager. Home shows storage, connected apps and recovery status. Open **Devices** to review access. Press **Ctrl+1** through **Ctrl+4** to switch sections or **F5** to refresh Home. In **Appearance**, choose System, Light or Dark.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="windows/docs/home-dark.png">
+  <img src="windows/docs/home-light.png" alt="Heim on Windows showing sample storage, connected apps, device approvals and recovery status.">
+</picture>
+
+[Light](windows/docs/home-light.png) · [Dark](windows/docs/home-dark.png)
+
+The Pi runs the home service without a desktop. Its optional [E-Ink display](../deploy/panel.py) renders local status summaries. The owner phone handles setup and approvals.
+
 ## Set up once
 
 1. Connect the home, phone and PC to the same trusted network. Reserve the home’s address. On a headless Pi, open **Heim → Show setup code** on the configured Windows computer. The optional helper requests a five-minute code over your existing SSH connection.
@@ -18,15 +31,23 @@ A later computer request adds another group. You can also join just one collecti
 
 | App | What goes through this home | What stays separate |
 |---|---|---|
-| Lytt | The phone publishes listening checkpoints. Windows reads them for matching relative paths. | Audio, artwork, queues and playlists |
-| Lytt audio (preview) | Separately approved phones and computers can back up encrypted tracks and browse, stream or download them. | Listening progress, queues and playlists |
+| Lytt progress (`lytt`) | The phone saves podcast and audiobook positions. Windows reads them for matching tracks. | Audio, artwork, queues and playlists |
+| Lytt audio (`lytt-media`, preview) | Separately approved phones and computers can back up encrypted tracks and browse, stream or download them. | Listening progress, queues and playlists |
 | Skriv | Text drafts and earlier text edits in conversations known to both devices | Messages, sending and attachments. Pair directly once and keep Desktop Sync enabled on the phone. |
 | Ark | Local notes in the Windows preview can sync with another enrolled desktop | Other files and unrelated collections |
 | Heim | Storage totals, recovery status and access groups | Reading content, issuing new approvals or replacing the owner from Windows |
 
+### Lytt permissions
+
+These are two permissions for one app. Choose progress alone to keep your audio on your devices, or audio alone to stream and back up tracks. A computer can request both together. A phone can grant or remove each separately. Neither is required for live handoff over a direct Lytt connection.
+
 ### Lytt audio preview
 
-Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Connected devices & apps → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. This shares local music, podcasts and audiobooks, including embedded tags. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
+Use matching builds of the scoped server, Heim on Android and Lytt. In Lytt on the phone, open **Settings → Heim → Connect audio**. Review the file permission in Heim. For a computer select **Lytt audio** under **Heim → Connect apps** on Windows and approve the request on Android. You can add audio to a computer that already reads progress.
+
+Turn on **Audio access** in Lytt under **Settings → Heim** on the phone or **Settings → Devices → Heim** on desktop. This allows streaming when another player sleeps. Listening progress has its own permission.
+
+To include new imports and downloads automatically, enable **Back up this phone** or **Back up this computer** once on the source device. Backups include embedded tags and artwork. The phone uses Wi-Fi or Ethernet. The count in Lytt reflects acknowledged tracks. Use Heim to check how much storage remains. Directly paired players can also share download limits and backup settings with permission from the device being changed.
 
 The server counts encrypted parts against the shared storage quota. It cannot see track names. Interrupted uploads and earlier versions may still use space. There is no automatic cleanup yet. Keep original files and monitor capacity. The owner can revoke a group to stop future reads. Copies already saved on a computer stay there.
 
