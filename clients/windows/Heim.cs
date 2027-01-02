@@ -242,7 +242,7 @@ internal sealed class Heim : Form
             bool here = id == state.here;
             var label = entry[1].Split('\n');
             string title = (here ? "This computer" : label[0]) + "   /   " + id.Substring(0, 8);
-            string apps = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(label[1].Replace(",", ", "));
+            string apps = string.Join(", ", Array.ConvertAll(label[1].Split(','), Permission));
             Rule();
             LabelAt(body, title, 38, y, 385, 30, 11, true, ink);
             LabelAt(body, apps, 38, y+31, 385, 26, 10, false, muted);
@@ -255,6 +255,13 @@ internal sealed class Heim : Form
         Rule();
         Write("Only the owner phone can approve new devices or replace the recovery kit.", 60, false);
     }
+    private static string Permission(string scope) {
+        scope = scope.Trim();
+        if (scope == "lytt") return "Lytt progress";
+        if (scope == "lytt-media") return "Lytt audio";
+        return System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(scope);
+    }
+
     private void Connect() {
         Header("Connect apps");
         if (!File.Exists(Locator)) {
@@ -266,23 +273,23 @@ internal sealed class Heim : Form
         Write(Paired ? "Choose additional apps for this computer." : "You’ll approve Heim on this PC to view storage and remove devices. You can include apps in the same request.", 70, false);
         Rule();
         var choices = new List<CheckBox>();
-        string[] scopes = { "Read listening progress", "Back up and retrieve audio files", "Read and edit text drafts", "Read and edit notes" };
+        string[] scopes = { "Resume podcasts and audiobooks", "Stream, download and back up tracks", "Read and edit text drafts", "Read and edit notes" };
         for (int i=0; i<names.Length; i++) {
             string app = names[i];
             bool taken = Directory.Exists(Path.Combine(local, app == "Lytt audio" ? Path.Combine("Lytt", "audio") : app, "heim"));
-            var check = new CheckBox { Text = app, Enabled = !taken, ForeColor = ink, BackColor = paper,
+            var check = new CheckBox { Text = app == "Lytt" ? "Lytt progress" : app, Tag = app == "Lytt audio" ? "lytt-media" : app.ToLowerInvariant(), Enabled = !taken, ForeColor = ink, BackColor = paper,
                 Font = new Font("Segoe UI", 11, FontStyle.Bold), Cursor = Cursors.Hand };
-            check.SetBounds(38, y, 145, 48);
+            check.SetBounds(38, y, 159, 48);
             choices.Add(check);
             body.Controls.Add(check);
-            LabelAt(body, taken ? "Profile already exists" : scopes[i], 195, y, 360, 48, 11, false, muted);
+            LabelAt(body, scopes[i] + (taken ? "\nAlready set up" : ""), 206, y, 348, 48, 10, false, muted);
             y += 54;
         }
         Rule();
-        Write("Only select apps you use. After approval, turn on sync in each app when you’re ready. Direct connections are unchanged.", 76, false);
+        Write("Lytt has two permissions. Choose either or both. Progress alone keeps your audio private. After approval, enable sync in each app.", 76, false);
         ButtonRow("Create request", delegate {
             string args = "join";
-            foreach (var c in choices) if (c.Checked) args += " " + (c.Text == "Lytt audio" ? "lytt-media" : c.Text.ToLowerInvariant());
+            foreach (var c in choices) if (c.Checked) args += " " + (string)c.Tag;
             if (args == "join" && Paired) { MessageBox.Show(this, "Choose an app to connect."); return; }
             Join(args);
         });

@@ -111,7 +111,11 @@ private fun dashboard(raw: String): Dashboard {
             if (id == info.getString("here")) continue
             val name = row.getString(1).substringBefore('\n')
             val apps = row.getString(1).substringAfter('\n', "").split(",").joinToString(", ") {
-                it.trim().replaceFirstChar(Char::uppercase)
+                when (val permission = it.trim()) {
+                    "lytt" -> "Lytt progress"
+                    "lytt-media" -> "Lytt audio"
+                    else -> permission.replaceFirstChar(Char::uppercase)
+                }
             }
             add(Device(id, name, apps))
         }
@@ -275,7 +279,7 @@ private fun Manager(mode: AtlifyAppearance, foreground: Int, cycle: () -> Unit) 
                         NavRow("Cancel", onClick = ::back)
                     }
                     Screen.DEVICES -> {
-                        Copy("This phone owns the home. Each approval below can be removed separately.")
+                        Copy("Each approval can be removed separately. Lytt progress saves your place. Lytt audio lets you stream and back up files.")
                         if (data?.devices.isNullOrEmpty()) Copy("No other devices yet.")
                         data?.devices?.forEach { device ->
                             NavRow(device.name + " · " + device.id.take(8), device.apps, {
@@ -298,8 +302,9 @@ private fun Manager(mode: AtlifyAppearance, foreground: Int, cycle: () -> Unit) 
                         NavRow("Cancel", onClick = ::back)
                     }
                     Screen.APPS -> {
-                        Copy("In each app, open Settings → Heim and choose Connect to Heim. Review the request here, then enable sync in that app.")
-                        Copy("Lytt saves listening progress. Skriv saves drafts. Direct links still work when home is offline.")
+                        Copy("Open Settings → Heim in the app. Choose what to connect, approve it here, then enable sync in the app.")
+                        Copy("Lytt progress saves your place in podcasts and audiobooks. Lytt audio lets you stream, download and back up tracks. Choose either or both.")
+                        Copy("Skriv saves drafts. Direct links still work when home is offline.")
                     }
                     Screen.CAMERA -> Unit
                 }

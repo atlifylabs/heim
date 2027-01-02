@@ -18,15 +18,19 @@ A later computer request adds another group. You can also join just one collecti
 
 | App | What goes through this home | What stays separate |
 |---|---|---|
-| Lytt | The phone publishes listening checkpoints. Windows reads them for matching relative paths. | Audio, artwork, queues and playlists |
-| Lytt audio (preview) | Separately approved phones and computers can back up encrypted tracks and browse, stream or download them. | Listening progress, queues and playlists |
+| Lytt progress (`lytt`) | The phone saves podcast and audiobook positions. Windows reads them for matching tracks. | Audio, artwork, queues and playlists |
+| Lytt audio (`lytt-media`, preview) | Separately approved phones and computers can back up encrypted tracks and browse, stream or download them. | Listening progress, queues and playlists |
 | Skriv | Text drafts and earlier text edits in conversations known to both devices | Messages, sending and attachments. Pair directly once and keep Desktop Sync enabled on the phone. |
 | Ark | Local notes in the Windows preview can sync with another enrolled desktop | Other files and unrelated collections |
 | Heim | Storage totals, recovery status and access groups | Reading content, issuing new approvals or replacing the owner from Windows |
 
+### Lytt permissions
+
+These are two permissions for one app. Choose progress alone to keep your audio on your devices, or audio alone to stream and back up tracks. A computer can request both together. A phone can grant or remove each separately. Neither is required for live handoff over a direct Lytt connection.
+
 ### Lytt audio preview
 
-Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Connected devices & apps → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. This shares local music, podcasts and audiobooks, including embedded tags. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
+Use matching development builds of the scoped server, the Android owner, and Lytt. On a phone open **Connected devices & apps → Heim → Connect audio** in Lytt. Review the separate file permission in Heim, then enable audio in Lytt. An audio backup includes the chosen files and embedded tags. Enabling audio allows streaming. Choose **Back up to Heim** on individual tracks or enable **Back up all to Heim** for automatic backup. In **Connect apps** check **Lytt audio** only on computers that should store and retrieve tracks. Approve the separate permission on Android, then enable **Lytt audio** in Lytt settings. Ordinary Lytt progress can stay off. A later request can add audio to a computer that already reads progress.
 
 The server counts encrypted parts against the shared storage quota. It cannot see track names. Interrupted uploads and earlier versions may still use space. There is no automatic cleanup yet. Keep original files and monitor capacity. The owner can revoke a group to stop future reads. Copies already saved on a computer stay there.
 
